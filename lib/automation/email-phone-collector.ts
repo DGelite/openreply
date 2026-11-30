@@ -54,9 +54,41 @@ export function validatePhone(input: string): boolean {
 export interface LeadProcessingResult {
   handled: boolean;
   success: boolean;
+  leadRefused?: boolean;
   nextStep?: "COMPLETED" | "AWAITING_NAME" | "AWAITING_PHONE" | "AWAITING_EMAIL" | "AWAITING_OTP";
   replyMessage: string;
   capturedData?: { email?: string; phone?: string; name?: string };
+}
+
+const PHONE_REFUSAL_PHRASES = [
+  "شماره نمیدم",
+  "شماره نمی‌دم",
+  "نمیخوام شماره بدم",
+  "نمی‌خوام شماره بدم",
+  "شمارمو نمیدم",
+  "شماره‌مو نمی‌دم",
+  "شماره ندارم",
+  "نمیخوام بدم",
+  "نمی‌خوام بدم",
+  "تماس نگیرید",
+  "زنگ نزنید",
+  "بدون شماره",
+  "no phone",
+  "dont want to share",
+  "don't want to share",
+];
+
+export function isPhoneRefusal(text?: string | null): boolean {
+  if (!text || typeof text !== "string") return false;
+  const normalized = text
+    .replace(/\u064A/g, "\u06CC")
+    .replace(/\u0643/g, "\u06A9")
+    .replace(/[\u200c\u00a0]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+  if (!normalized) return false;
+  return PHONE_REFUSAL_PHRASES.some((p) => normalized.includes(p));
 }
 
 /**
@@ -93,6 +125,27 @@ export async function processLeadStep(params: {
 
   // ── 0. Awaiting Name Step ──────────────────────────────────────────────────
   if (currentStep === "AWAITING_NAME") {
+    if (isPhoneRefusal(trimmedMessage)) {
+      await prisma.conversationState.upsert({
+        where: { instagramAccountId_userId: { instagramAccountId, userId } },
+        create: {
+          workspaceId,
+          instagramAccountId,
+          userId,
+          step: "COMPLETED",
+          automationId,
+        },
+        update: { step: "COMPLETED" },
+      });
+      return {
+        handled: true,
+        success: false,
+        leadRefused: true,
+        nextStep: "COMPLETED",
+        replyMessage: "کاملاً قابل احترامه 🙏 مشکلی نیست، بدون ثبت اطلاعات متوقف می‌کنیم.",
+      };
+    }
+
     if (!trimmedMessage || trimmedMessage.length < 2) {
       return {
         handled: true,
@@ -180,9 +233,10 @@ export async function processLeadStep(params: {
           handled: true,
           success: false,
           nextStep: "AWAITING_NAME",
-          replyMessage:
+          replyMessage: selectDmMessageVariation(
             automation?.leadPromptName ||
-            "مرسی، شماره‌تون رو نگه داشتم 👍 لطفاً اسم و فامیلتون رو هم برام بنویسید تا تکمیل بشه 🙏",
+              "مرسی، شماره‌تون رو نگه داشتم 👍 لطفاً اسم و فامیلتون رو هم برام بنویسید تا تکمیل بشه 🙏"
+          ),
           capturedData: { phone: phoneFromNorm },
         };
       }
@@ -256,9 +310,10 @@ export async function processLeadStep(params: {
         },
       });
 
-      const phonePromptBase =
+      const phonePromptBase = selectDmMessageVariation(
         automation.leadPromptPhone ||
-        `ممنون ${name} جان! 🙏 لطفاً شماره موبایلتون رو هم بفرستید:`;
+          `ممنون ${name} جان! 🙏 لطفاً شماره موبایلتون رو هم بفرستید:`
+      );
       const phonePrompt = norm.replyMessageToUser
         ? `${norm.replyMessageToUser}\n\n${phonePromptBase}`
         : phonePromptBase;
@@ -309,9 +364,10 @@ export async function processLeadStep(params: {
       handled: true,
       success: true,
       nextStep: "COMPLETED",
-      replyMessage:
+      replyMessage: selectDmMessageVariation(
         automation?.leadSuccessMessage ||
-        `عالیه ${name} جان! اطلاعاتتون با موفقیت ثبت شد 🙏`,
+          `عالیه ${name} جان! اطلاعاتتون با موفقیت ثبت شد 🙏`
+      ),
       capturedData: { name, ...(finalPhoneForCrm ? { phone: finalPhoneForCrm } : {}) },
     };
   }
@@ -420,6 +476,27 @@ export async function processLeadStep(params: {
 
   // ── 2. Awaiting Phone Step ─────────────────────────────────────────────────
   if (currentStep === "AWAITING_PHONE") {
+    if (isPhoneRefusal(trimmedMessage)) {
+      await prisma.conversationState.upsert({
+        where: { instagramAccountId_userId: { instagramAccountId, userId } },
+        create: {
+          workspaceId,
+          instagramAccountId,
+          userId,
+          step: "COMPLETED",
+          automationId,
+        },
+        update: { step: "COMPLETED" },
+      });
+      return {
+        handled: true,
+        success: false,
+        leadRefused: true,
+        nextStep: "COMPLETED",
+        replyMessage: "کاملاً قابل احترامه 🙏 مشکلی نیست، بدون ثبت شماره پیام دیگه ارسال نمی‌شه.",
+      };
+    }
+
     // AI Silent Normalizer with Fast-Path (0 tokens if clean phone, resilient to sentences/questions)
     const norm = await normalizeLeadData({
       workspaceId,
@@ -566,11 +643,12 @@ export async function processLeadStep(params: {
         },
       });
 
-      const confirmText = automation.confirmMessage
-        ? automation.confirmMessage
-            .replace(/{phone}/g, phone)
-            .replace(/{value}/g, phone)
-        : `شماره‌تون ${phone} ثبت شد، درسته؟`;
+      const confirmTemplate = selectDmMessageVariation(
+        automation.confirmMessage || `شماره‌تون ${phone} ثبت شد، درسته؟`
+      );
+      const confirmText = confirmTemplate
+        .replace(/{phone}/g, phone)
+        .replace(/{value}/g, phone);
 
       return {
         handled: true,
@@ -646,9 +724,10 @@ export async function processLeadStep(params: {
       handled: true,
       success: true,
       nextStep: "COMPLETED",
-      replyMessage:
+      replyMessage: selectDmMessageVariation(
         automation?.leadSuccessMessage ||
-        "عالیه! شماره‌تون با موفقیت ثبت شد، خیلی زود باهاتون تماس می‌گیریم 🙏",
+          "عالیه! شماره‌تون با موفقیت ثبت شد، خیلی زود باهاتون تماس می‌گیریم 🙏"
+      ),
       capturedData: { phone },
     };
   }
@@ -711,9 +790,14 @@ export async function processLeadStep(params: {
       },
     });
 
+    const otpAutomation = automationId
+      ? await prisma.automation.findUnique({ where: { id: automationId } })
+      : null;
+
     void syncLeadToWampCrm({
       leadId: lead.id,
       phone: lead.phone || undefined,
+      full_name: isValidHumanName(lead.name) ? lead.name! : undefined,
       email: lead.email || undefined,
       username: lead.username || undefined,
       igsid: userId,
@@ -721,6 +805,7 @@ export async function processLeadStep(params: {
       provider: lead.provider as any,
       externalUserId: lead.externalUserId || undefined,
       lead_source: "openreply-verified-otp",
+      auto_verify_and_book: Boolean(otpAutomation?.autoVerifyAndBook),
     });
 
     await prisma.conversationState.upsert({
@@ -770,7 +855,7 @@ export async function savePhoneLeadDirectly(params: {
   externalUserId?: string;
 }) {
   const {
-    phone,
+    phone: rawPhone,
     username,
     igsid,
     workspaceId,
@@ -779,6 +864,8 @@ export async function savePhoneLeadDirectly(params: {
     provider = "META",
     externalUserId,
   } = params;
+
+  const phone = extractPhoneNumber({ messageText: rawPhone }).phoneNumber || rawPhone;
 
   // Save lead
   await prisma.lead.upsert({

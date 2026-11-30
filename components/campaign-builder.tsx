@@ -85,7 +85,7 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
   );
   const [confirmBeforeSave, setConfirmBeforeSave] = useState(false);
   const [confirmMessage, setConfirmMessage] = useState("شماره‌تون {phone} ثبت شد، درسته؟");
-  const [collectPhoneSkipOtp, setCollectPhoneSkipOtp] = useState(false);
+  const [collectPhoneSkipOtp, setCollectPhoneSkipOtp] = useState(true);
   const [autoVerifyAndBook, setAutoVerifyAndBook] = useState(false);
   const [leadSuccessMessage, setLeadSuccessMessage] = useState("عالیه! اطلاعاتتون با موفقیت ثبت شد، خیلی زود باهاتون تماس می‌گیریم 🙏");
   const [hasExistingFlowGraph, setHasExistingFlowGraph] = useState(false);

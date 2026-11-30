@@ -179,15 +179,22 @@ export function LeadFormSection({
                   </div>
 
                   {/* Sub-option: Skip OTP */}
-                  <label className="flex items-center gap-2 cursor-pointer text-xs text-muted hover:text-foreground">
-                    <input
-                      type="checkbox"
-                      checked={collectPhoneSkipOtp}
-                      onChange={(e) => setCollectPhoneSkipOtp(e.target.checked)}
-                      className="h-3.5 w-3.5 rounded border-border text-accent focus:ring-accent/40"
-                    />
-                    <span>ثبت شماره بدون نیاز به ارسال کد پیامکی (Skip OTP)</span>
-                  </label>
+                  <div className="space-y-1">
+                    <label className="flex items-center gap-2 cursor-pointer text-xs text-muted hover:text-foreground">
+                      <input
+                        type="checkbox"
+                        checked={collectPhoneSkipOtp}
+                        onChange={(e) => setCollectPhoneSkipOtp(e.target.checked)}
+                        className="h-3.5 w-3.5 rounded border-border text-accent focus:ring-accent/40"
+                      />
+                      <span>ثبت مستقیم شماره بدون ارسال کد پیامکی در دایرکت (پیشنهادی متا — ضدحساسیت فیشینگ)</span>
+                    </label>
+                    {!collectPhoneSkipOtp && !autoVerifyAndBook && (
+                      <p className="text-[11px] text-amber-400">
+                        ⚠️ درخواست کد تایید پیامکی (OTP) داخل دایرکت ممکن است حساسیت سیستم ضدفیشینگ اینستاگرام را تحریک کند.
+                      </p>
+                    )}
+                  </div>
                 </div>
               )}
             </div>

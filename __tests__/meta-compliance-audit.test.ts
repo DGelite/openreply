@@ -331,4 +331,66 @@ describe("Meta & Instagram Compliance Deep Audit Guard", () => {
     expect(backupRes.variations).toHaveLength(5);
     expect(new Set(backupRes.variations).size).toBe(5);
   });
+
+  it("sets phoneCapturedInCurrentForm on CONFIRM_LEAD_YES when moving to AWAITING_NAME and does not re-trigger confirmBeforeSave on COMPLETED chats", async () => {
+    vi.spyOn(prisma.instagramAccount, "findUnique").mockResolvedValue({
+      id: "ig_row_conf",
+      instagramId: "ig_page_conf",
+      workspaceId: "ws_conf",
+      accessToken: "BOXAPI_STANDALONE",
+      orchestrationMode: "BOXAPI_PRIMARY",
+      boxApiKey: "key_1",
+      workspace: { id: "ws_conf" },
+    } as any);
+    vi.spyOn(prisma.operatingSchedule, "findUnique").mockResolvedValue(null);
+    vi.spyOn(prisma.dmLog, "count").mockResolvedValue(0);
+    vi.spyOn(prisma.dripEnrollment, "updateMany").mockResolvedValue({ count: 0 } as any);
+    vi.spyOn(prisma.conversationState, "upsert").mockResolvedValue({
+      id: "cs_conf",
+      step: "AWAITING_NAME",
+      automationId: "auto_conf",
+      metadata: {
+        pendingConfirmation: { type: "phone", value: "09133702778", automationId: "auto_conf" },
+      },
+    } as any);
+    const convUpdateSpy = vi.spyOn(prisma.conversationState, "update").mockResolvedValue({} as any);
+    vi.spyOn(prisma.automation, "findUnique").mockResolvedValue({
+      id: "auto_conf",
+      name: "تست تایید شماره",
+      collectName: true,
+      collectPhone: true,
+      confirmBeforeSave: true,
+      leadPromptName: "اسم اول\n---\nاسم دوم",
+      trackedLinks: [],
+    } as any);
+    vi.spyOn(prisma.lead, "upsert").mockResolvedValue({ id: "lead_1" } as any);
+    vi.spyOn(prisma.lead, "findUnique").mockResolvedValue({ id: "lead_1", name: null } as any);
+    const sendTextSpy = vi.spyOn(providerManager, "sendTextMessage").mockResolvedValue({
+      success: true,
+      provider: "BOXAPI",
+      messageId: "dm_conf_1",
+      recipientId: "user_conf",
+      status: "SENT",
+      timestamp: new Date(),
+    });
+
+    await processIncomingDirectMessage({
+      instagramAccountId: "ig_page_conf",
+      userId: "user_conf",
+      username: "armin",
+      messageText: "تایید",
+      quickReplyPayload: "CONFIRM_LEAD_YES",
+    });
+
+    expect(convUpdateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          step: "AWAITING_NAME",
+          metadata: expect.objectContaining({ phoneCapturedInCurrentForm: true }),
+        }),
+      })
+    );
+    const sentMsg = sendTextSpy.mock.calls[0]?.[2] as string;
+    expect(["اسم اول", "اسم دوم"]).toContain(sentMsg);
+  });
 });

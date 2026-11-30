@@ -40,6 +40,7 @@ import { extractPhoneNumber } from "@/lib/ai/phone-extractor";
 import { normalizeLeadData, isValidHumanName } from "@/lib/ai/lead-normalizer";
 import { syncLeadToWampCrm } from "./crm-sync";
 import { selectDmMessageVariation } from "./ab-testing";
+import { buildTrackedUrl, renderMessageWithoutLink } from "@/lib/tracking/message";
 import {
   hasOpen24HourWindow,
   redactSensitiveFinancialData,
@@ -251,20 +252,28 @@ export async function processIncomingDirectMessage(
     dmMessage?: string | null;
     linkButtonLabel?: string | null;
     trackedLinkUrl?: string | null;
+    trackedLinkSlug?: string | null;
   }) => {
-    const mergedText = buildMergedLeadCompletionText({
+    const rawMerged = buildMergedLeadCompletionText({
       successMessage: params.successMessage,
       dmMessage: params.dmMessage,
     });
+    const mergedText = renderMessageWithoutLink({
+      message: rawMerged,
+      commenterName: username || "دوست عزیز",
+    });
+    const resolvedLinkUrl = params.trackedLinkSlug
+      ? buildTrackedUrl(params.trackedLinkSlug)
+      : params.trackedLinkUrl;
 
-    if (params.trackedLinkUrl) {
+    if (resolvedLinkUrl) {
       await sendDirectMessageWithLinkButton(
         accessToken,
         instagramAccountId,
         userId,
         mergedText,
         params.linkButtonLabel || "مشاهده و دریافت لینک",
-        params.trackedLinkUrl
+        resolvedLinkUrl
       );
     } else {
       await sendDirectMessage(accessToken, instagramAccountId, userId, mergedText);
@@ -563,6 +572,7 @@ export async function processIncomingDirectMessage(
               dmMessage: activeAutomation?.dmMessage,
               linkButtonLabel: activeAutomation?.linkButtonLabel,
               trackedLinkUrl: activeAutomation?.trackedLinks?.[0]?.destinationUrl,
+              trackedLinkSlug: activeAutomation?.trackedLinks?.[0]?.slug,
             });
             return;
           }
@@ -700,7 +710,7 @@ export async function processIncomingDirectMessage(
                 phoneBuffer: null,
                 phoneBufferExpiresAt: null,
                 conversationStatus: "LEAD_CAPTURED",
-                metadata: updatedMeta,
+                metadata: { ...updatedMeta, phoneCapturedInCurrentForm: true },
               },
             });
 
@@ -719,8 +729,10 @@ export async function processIncomingDirectMessage(
               accessToken,
               instagramAccountId,
               userId,
-              activeAutomation.leadPromptName ||
-                "عالیه! شماره‌تون ثبت شد 👍 فقط لطفاً اسم و فامیلتون رو هم بفرستید تا تکمیل بشه 🙏"
+              selectDmMessageVariation(
+                activeAutomation.leadPromptName ||
+                  "عالیه! شماره‌تون ثبت شد 👍 فقط لطفاً اسم و فامیلتون رو هم بفرستید تا تکمیل بشه 🙏"
+              )
             );
             return;
           }
@@ -760,6 +772,7 @@ export async function processIncomingDirectMessage(
             dmMessage: activeAutomation.dmMessage,
             linkButtonLabel: activeAutomation.linkButtonLabel,
             trackedLinkUrl: activeAutomation.trackedLinks?.[0]?.destinationUrl,
+            trackedLinkSlug: activeAutomation.trackedLinks?.[0]?.slug,
           });
           return;
         }
@@ -856,6 +869,9 @@ export async function processIncomingDirectMessage(
       (conversationState.activeNodeId || conversationState.step === "FLOW_NODE")
     );
 
+    const allowLeadCaptureAction =
+      conversationState.step !== "COMPLETED" || phoneRes.isCorrection || isFlowActive;
+
     let currentNode: any = null;
     let nodeConfig: any = {};
     if (isFlowActive && activeAutomation?.flowGraph) {
@@ -864,9 +880,9 @@ export async function processIncomingDirectMessage(
       nodeConfig = (currentNode?.data as any)?.config || {};
     }
 
-    const shouldConfirm = isFlowActive
+    const shouldConfirm = allowLeadCaptureAction && (isFlowActive
       ? Boolean(nodeConfig.confirmBeforeSave ?? activeAutomation?.confirmBeforeSave)
-      : Boolean(activeAutomation?.confirmBeforeSave);
+      : Boolean(activeAutomation?.confirmBeforeSave));
 
     // ── Check if confirmation step is requested before finalizing lead ────────
     if (shouldConfirm) {
@@ -889,10 +905,11 @@ export async function processIncomingDirectMessage(
         },
       });
 
-      const template =
+      const template = selectDmMessageVariation(
         nodeConfig.confirmMessage ||
-        activeAutomation?.confirmMessage ||
-        "شماره‌تون {phone} ثبت شد، درسته؟";
+          activeAutomation?.confirmMessage ||
+          "شماره‌تون {phone} ثبت شد، درسته؟"
+      );
       const confirmMsg = template
         .replace(/{value}/g, phoneRes.phoneNumber)
         .replace(/{phone}/g, phoneRes.phoneNumber);
@@ -1010,6 +1027,7 @@ export async function processIncomingDirectMessage(
             dmMessage: activeAutomation.dmMessage,
             linkButtonLabel: activeAutomation.linkButtonLabel,
             trackedLinkUrl: activeAutomation.trackedLinks?.[0]?.destinationUrl,
+            trackedLinkSlug: activeAutomation.trackedLinks?.[0]?.slug,
           });
           return;
         }
@@ -1035,8 +1053,10 @@ export async function processIncomingDirectMessage(
         accessToken,
         instagramAccountId,
         userId,
-        activeAutomation.leadPromptName ||
-          "مرسی، شماره‌تون رو گرفتم 👍 لطفاً اسم و فامیلتون رو هم برام بنویسید تا تکمیل بشه 🙏"
+        selectDmMessageVariation(
+          activeAutomation.leadPromptName ||
+            "مرسی، شماره‌تون رو گرفتم 👍 لطفاً اسم و فامیلتون رو هم برام بنویسید تا تکمیل بشه 🙏"
+        )
       );
       return;
     }
@@ -1079,6 +1099,7 @@ export async function processIncomingDirectMessage(
         dmMessage: activeAutomation?.dmMessage,
         linkButtonLabel: activeAutomation?.linkButtonLabel,
         trackedLinkUrl: activeAutomation?.trackedLinks?.[0]?.destinationUrl,
+        trackedLinkSlug: activeAutomation?.trackedLinks?.[0]?.slug,
       });
       return;
     }
@@ -1129,7 +1150,11 @@ export async function processIncomingDirectMessage(
     });
 
     // Deliver the campaign's completion message + promised link/content merged into 1 bubble
-    if (leadResult.nextStep === "COMPLETED" && conversationState.automationId) {
+    if (leadResult.leadRefused) {
+      if (leadResult.replyMessage) {
+        await sendDirectMessage(accessToken, instagramAccountId, userId, leadResult.replyMessage);
+      }
+    } else if (leadResult.nextStep === "COMPLETED" && conversationState.automationId) {
       const doneAutomation = await prisma.automation.findUnique({
         where: { id: conversationState.automationId },
         include: { trackedLinks: true },
@@ -1139,6 +1164,7 @@ export async function processIncomingDirectMessage(
         dmMessage: doneAutomation?.dmMessage,
         linkButtonLabel: doneAutomation?.linkButtonLabel,
         trackedLinkUrl: doneAutomation?.trackedLinks?.[0]?.destinationUrl,
+        trackedLinkSlug: doneAutomation?.trackedLinks?.[0]?.slug,
       });
     } else if (leadResult.replyMessage) {
       await sendDirectMessage(
@@ -1780,6 +1806,7 @@ export async function processIncomingDirectMessage(
             dmMessage: automation.dmMessage,
             linkButtonLabel: automation.linkButtonLabel,
             trackedLinkUrl: automation.trackedLinks?.[0]?.destinationUrl,
+            trackedLinkSlug: automation.trackedLinks?.[0]?.slug,
           });
           return;
         }

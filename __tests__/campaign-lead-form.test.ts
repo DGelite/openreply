@@ -502,4 +502,56 @@ describe("Campaign Lead Capture Form & Instant Booking Bridge", () => {
     });
     expect(deduped).toBe("لینک آماده شد");
   });
+
+  it("politely completes without nagging or unlocking reward when user declines sharing phone", async () => {
+    vi.spyOn(prisma.conversationState, "upsert").mockResolvedValue({} as any);
+    const leadUpsertSpy = vi.spyOn(prisma.lead, "upsert");
+
+    const res = await processLeadStep({
+      workspaceId: "ws_1",
+      instagramAccountId: "ig_1",
+      userId: "user_refuse",
+      userMessage: "شماره نمیدم ممنون",
+      currentStep: "AWAITING_PHONE",
+      automationId: "auto_1",
+    });
+
+    expect(res.handled).toBe(true);
+    expect(res.success).toBe(false);
+    expect(res.leadRefused).toBe(true);
+    expect(res.nextStep).toBe("COMPLETED");
+    expect(leadUpsertSpy).not.toHaveBeenCalled();
+  });
+
+  it("resolves variations in leadPromptName/leadPromptPhone/confirmMessage instead of leaking separator", async () => {
+    vi.spyOn(prisma.aiConfig, "findUnique").mockResolvedValue({
+      isEnabled: false,
+      safetySettings: { leadNormalizer: { enabled: false } },
+    } as any);
+    vi.spyOn(prisma.lead, "upsert").mockResolvedValue({
+      id: "lead_1",
+      name: "علی رضایی",
+    } as any);
+    vi.spyOn(prisma.automation, "findUnique").mockResolvedValue({
+      id: "auto_var",
+      collectName: true,
+      collectPhone: true,
+      leadPromptPhone: "مدل اول شماره\n---\nمدل دوم شماره",
+    } as any);
+    vi.spyOn(prisma.conversationState, "findUnique").mockResolvedValue({ metadata: {} } as any);
+    vi.spyOn(prisma.conversationState, "upsert").mockResolvedValue({} as any);
+
+    const res = await processLeadStep({
+      workspaceId: "ws_1",
+      instagramAccountId: "ig_1",
+      userId: "user_var",
+      userMessage: "علی رضایی",
+      currentStep: "AWAITING_NAME",
+      automationId: "auto_var",
+    });
+
+    expect(res.nextStep).toBe("AWAITING_PHONE");
+    expect(res.replyMessage).not.toContain("---");
+    expect(["مدل اول شماره", "مدل دوم شماره"]).toContain(res.replyMessage);
+  });
 });

@@ -53,7 +53,7 @@ const createAutomationSchema = z
     singleStepLeadCapture: z.boolean().optional().default(false),
     leadPromptBoth: z.string().max(1000).optional().nullable(),
     leadSuccessMessage: z.string().max(1000).optional().nullable(),
-    collectPhoneSkipOtp: z.boolean().optional().default(false),
+    collectPhoneSkipOtp: z.boolean().optional().default(true),
     autoVerifyAndBook: z.boolean().optional().default(false),
     confirmBeforeSave: z.boolean().optional().default(false),
     confirmMessage: z.string().max(1000).optional().nullable(),

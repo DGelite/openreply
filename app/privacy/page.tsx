@@ -20,8 +20,10 @@ export default function PrivacyPage() {
           We collect account email addresses for authentication, workspace and
           billing metadata, connected Instagram account identifiers, encrypted
           Instagram access tokens, campaign settings, webhook payloads,
-          comments needed to process campaigns, delivery logs, and operational
-          diagnostics.
+          comments needed to process campaigns, delivery logs, operational
+          diagnostics, and optional contact details (such as name, phone number,
+          or email) voluntarily provided by end users during user-initiated
+          Instagram Direct Message lead-capture conversations.
         </p>
       </section>
 
@@ -30,8 +32,12 @@ export default function PrivacyPage() {
         <p className="mt-3">
           We use this data to authenticate users, connect Instagram
           integrations, match comment keywords, send private replies through the
-          official Meta APIs, prevent duplicate sends, troubleshoot failures,
-          and protect the service.
+          official Meta APIs, fulfill user-requested follow-ups or appointments,
+          honor immediate opt-out requests, prevent duplicate sends, troubleshoot
+          failures, and protect the service. Contact information submitted in
+          Direct Messages is used solely by the connected business for the
+          stated purpose and is never sold or shared with unauthorized third
+          parties.
         </p>
       </section>
 

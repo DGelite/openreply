@@ -90,7 +90,7 @@ export function VariationGeneratorBar({
           onClick={handleGenerate}
           className="rounded-md bg-accent/15 border border-accent/30 px-3 py-1 text-xs font-medium text-accent hover:bg-accent/25 disabled:opacity-50 transition-colors"
         >
-          {loading ? "در حال تولید..." : "✨ تولید خودکار متن جایگزین"}
+          {loading ? "در حال تولید..." : "✨ تولید خودکار متن جایگزین (اختیاری)"}
         </button>
       </div>
       {statusMsg && <p className="text-[11px] text-muted">{statusMsg}</p>}
