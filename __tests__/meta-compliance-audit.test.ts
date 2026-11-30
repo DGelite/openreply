@@ -13,6 +13,8 @@ import { processIncomingDirectMessage, processResumeFlowNode } from "@/lib/autom
 import { BoxApiProvider } from "@/lib/providers/boxapi/boxapi-provider";
 import { checkPublicReplyQuota, checkCombinedHourlyDMQuota } from "@/lib/utils/rate-limiter";
 import { executeFlowGraph } from "@/lib/flow/flow-engine";
+import { generateMessageVariations } from "@/lib/ai/features/message-variations";
+import * as aiFactory from "@/lib/ai/factory";
 import { providerManager } from "@/lib/providers/manager/provider-manager";
 import { prisma } from "@/lib/db/client";
 
@@ -290,5 +292,43 @@ describe("Meta & Instagram Compliance Deep Audit Guard", () => {
 
     expect(checkFollowSpy).not.toHaveBeenCalled();
     expect(results.some((r) => r.actionTaken === "EVALUATE_CONDITION_NO")).toBe(true);
+  });
+
+  it("generates bounded natural variations preserving {link}/{username} tokens and falls back cleanly when AI fails", async () => {
+    vi.spyOn(aiFactory, "getAiEngine").mockResolvedValue({
+      generateCompletion: vi.fn().mockResolvedValue({
+        text: JSON.stringify([
+          "سلام {username}! اینم لینک اختصاصی شما: {link}",
+          "بفرمایید {username} عزیز، لینک آماده شد", // Missing {link} on purpose to test preservation
+          "عزیزم برات لینک رو فرستادم: {link}",
+        ]),
+      }),
+    } as any);
+
+    const aiRes = await generateMessageVariations({
+      workspaceId: "ws_var",
+      baseText: "سلام {username}! بفرمایید لینک شما: {link}",
+      count: 4,
+      channel: "DM",
+      maxTotalLength: 1000,
+    });
+
+    expect(aiRes.usedBackup).toBe(false);
+    expect(aiRes.variations).toHaveLength(4);
+    expect(aiRes.variations.every((v) => v.includes("{link}"))).toBe(true);
+    expect(aiRes.variations.join("\n---\n").length).toBeLessThanOrEqual(1000);
+
+    // Backup fallback when AI throws 503
+    vi.spyOn(aiFactory, "getAiEngine").mockRejectedValue(new Error("503 Unavailable"));
+    const backupRes = await generateMessageVariations({
+      workspaceId: "ws_var",
+      baseText: "دایرکت شد 🙏",
+      count: 5,
+      channel: "COMMENT",
+    });
+
+    expect(backupRes.usedBackup).toBe(true);
+    expect(backupRes.variations).toHaveLength(5);
+    expect(new Set(backupRes.variations).size).toBe(5);
   });
 });

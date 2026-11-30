@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Section, Toggle } from "./ui-controls";
+import { VariationGeneratorBar } from "./variation-generator-bar";
 
 interface LeadFormSectionProps {
   leadFormEnabled: boolean;
@@ -106,6 +107,14 @@ export function LeadFormSection({
                     className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-y"
                     maxLength={1000}
                   />
+                  <div className="mt-1.5">
+                    <VariationGeneratorBar
+                      baseText={leadPromptName.split("\n---\n")[0] || leadPromptName}
+                      channel="LEAD_PROMPT"
+                      maxTotalLength={1000}
+                      onGenerated={(generated) => setLeadPromptName(generated.join("\n---\n"))}
+                    />
+                  </div>
                 </div>
               )}
             </div>
@@ -136,6 +145,14 @@ export function LeadFormSection({
                       className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-y"
                       maxLength={1000}
                     />
+                    <div className="mt-1.5">
+                      <VariationGeneratorBar
+                        baseText={leadPromptPhone.split("\n---\n")[0] || leadPromptPhone}
+                        channel="LEAD_PROMPT"
+                        maxTotalLength={1000}
+                        onGenerated={(generated) => setLeadPromptPhone(generated.join("\n---\n"))}
+                      />
+                    </div>
                   </div>
 
                   {/* Sub-option: Confirm Phone */}
@@ -212,6 +229,14 @@ export function LeadFormSection({
                       className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-y"
                       maxLength={1000}
                     />
+                    <div className="mt-1.5">
+                      <VariationGeneratorBar
+                        baseText={leadPromptBoth.split("\n---\n")[0] || leadPromptBoth}
+                        channel="LEAD_PROMPT"
+                        maxTotalLength={1000}
+                        onGenerated={(generated) => setLeadPromptBoth(generated.join("\n---\n"))}
+                      />
+                    </div>
                   </div>
                 )}
               </div>
@@ -256,6 +281,12 @@ export function LeadFormSection({
                 placeholder="عالیه! اطلاعاتتون با موفقیت ثبت شد، خیلی زود باهاتون تماس می‌گیریم 🙏"
                 className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-y"
                 maxLength={1000}
+              />
+              <VariationGeneratorBar
+                baseText={leadSuccessMessage.split("\n---\n")[0] || leadSuccessMessage}
+                channel="LEAD_PROMPT"
+                maxTotalLength={1000}
+                onGenerated={(generated) => setLeadSuccessMessage(generated.join("\n---\n"))}
               />
               <p className="text-[11px] text-muted">
                 نکته ضداسپم: در هر کدام از کادرهای بالا می‌توانید چند مدل متن بنویسید و بین آن‌ها یک خط <code className="px-1 rounded bg-surface border border-border">---</code> بگذارید تا هر بار یکی به‌صورت تصادفی ارسال شود.

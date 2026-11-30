@@ -1,5 +1,6 @@
 import React from "react";
 import { Section, Radio, Toggle } from "./ui-controls";
+import { VariationGeneratorBar } from "./variation-generator-bar";
 import type { MatchMode } from "./types";
 
 interface KeywordSectionProps {
@@ -99,6 +100,11 @@ export function KeywordSection({
               + Add another reply
             </button>
           )}
+          <VariationGeneratorBar
+            baseText={publicReplyMessages[0] || ""}
+            channel="COMMENT"
+            onGenerated={(generated) => setPublicReplyMessages(generated)}
+          />
           <p className="text-xs text-muted">
             One is picked at random each time, so replies don&apos;t look
             identical.

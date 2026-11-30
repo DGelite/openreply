@@ -1,5 +1,6 @@
 import React from "react";
 import { Section } from "./ui-controls";
+import { VariationGeneratorBar } from "./variation-generator-bar";
 
 interface RevealDmSectionProps {
   dmMessage: string;
@@ -39,7 +40,7 @@ export function RevealDmSection({
   };
 
   const addVariation = () => {
-    if (variations.length >= 5) return;
+    if (variations.length >= 10) return;
     const candidate = [...variations, ""].join(VARIATION_SEP);
     if (candidate.length <= MAX_DM_LENGTH) {
       setDmMessage(candidate);
@@ -93,7 +94,7 @@ export function RevealDmSection({
           ))}
         </div>
 
-        {variations.length < 5 && dmMessage.length + VARIATION_SEP.length < MAX_DM_LENGTH && (
+        {variations.length < 10 && dmMessage.length + VARIATION_SEP.length < MAX_DM_LENGTH && (
           <button
             type="button"
             onClick={addVariation}
@@ -102,6 +103,13 @@ export function RevealDmSection({
             + افزودن متن جایگزین (جلوگیری از اسپم تکراری)
           </button>
         )}
+
+        <VariationGeneratorBar
+          baseText={variations[0] || dmMessage}
+          channel="DM"
+          maxTotalLength={MAX_DM_LENGTH}
+          onGenerated={(generated) => setDmMessage(generated.join(VARIATION_SEP))}
+        />
 
         {linkOpen ? (
           <div className="space-y-2">
