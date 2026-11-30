@@ -327,22 +327,10 @@ export async function executeFlowGraph(
         context.isFollowing === undefined &&
         !context.isSimulation
       ) {
-        try {
-          const account = context.accountId
-            ? { id: context.accountId }
-            : await prisma.instagramAccount.findUnique({
-                where: { instagramId: context.instagramAccountId },
-                select: { id: true },
-              });
-          if (account?.id) {
-            context.isFollowing = await providerManager.checkFollowStatus(
-              account.id,
-              context.userId
-            );
-          }
-        } catch {
-          context.isFollowing = false;
-        }
+        console.warn(
+          "[Compliance] Follow-check condition (is_following) is disabled for Meta safety."
+        );
+        context.isFollowing = false;
       }
 
       if (

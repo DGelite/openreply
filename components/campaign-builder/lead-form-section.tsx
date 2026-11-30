@@ -98,13 +98,13 @@ export function LeadFormSection({
                   <label className="block text-xs text-muted mb-1">
                     متن پیام درخواست نام:
                   </label>
-                  <input
-                    type="text"
+                  <textarea
+                    rows={2}
                     value={leadPromptName}
                     onChange={(e) => setLeadPromptName(e.target.value)}
                     placeholder="سلام! لطفاً اسم و فامیلتون رو برام بنویسید 🙏"
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none"
-                    maxLength={300}
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-y"
+                    maxLength={1000}
                   />
                 </div>
               )}
@@ -128,13 +128,13 @@ export function LeadFormSection({
                     <label className="block text-xs text-muted mb-1">
                       متن پیام درخواست شماره:
                     </label>
-                    <input
-                      type="text"
+                    <textarea
+                      rows={2}
                       value={leadPromptPhone}
                       onChange={(e) => setLeadPromptPhone(e.target.value)}
                       placeholder="ممنون! لطفاً شماره موبایلتون رو بفرستید 📱"
-                      className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none"
-                      maxLength={300}
+                      className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-y"
+                      maxLength={1000}
                     />
                   </div>
 
@@ -150,13 +150,13 @@ export function LeadFormSection({
                       <span>تایید شماره قبل از ثبت (پرسش «شماره شما ... است، درست است؟»)</span>
                     </label>
                     {confirmBeforeSave && (
-                      <input
-                        type="text"
+                      <textarea
+                        rows={2}
                         value={confirmMessage}
                         onChange={(e) => setConfirmMessage(e.target.value)}
                         placeholder="شماره‌تون {phone} ثبت شد، درسته؟"
-                        className="w-full rounded border border-border bg-background px-2.5 py-1.5 text-xs text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none"
-                        maxLength={300}
+                        className="w-full rounded border border-border bg-background px-2.5 py-1.5 text-xs text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-y"
+                        maxLength={1000}
                       />
                     )}
                   </div>
@@ -204,13 +204,13 @@ export function LeadFormSection({
                     <label className="block text-xs text-muted mb-1">
                       متن پیام درخواست همزمان اسم و شماره (قابل ویرایش):
                     </label>
-                    <input
-                      type="text"
+                    <textarea
+                      rows={2}
                       value={leadPromptBoth}
                       onChange={(e) => setLeadPromptBoth(e.target.value)}
                       placeholder="سلام! برای تکمیل سریع، لطفاً اسم و فامیل به همراه شماره موبایلتون رو توی یک پیام برام بفرستید 🙏"
-                      className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none"
-                      maxLength={300}
+                      className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-y"
+                      maxLength={1000}
                     />
                   </div>
                 )}
@@ -249,14 +249,17 @@ export function LeadFormSection({
               <label className="block text-xs font-medium text-foreground">
                 پیام موفقیت و ثبت نهایی:
               </label>
-              <input
-                type="text"
+              <textarea
+                rows={2}
                 value={leadSuccessMessage}
                 onChange={(e) => setLeadSuccessMessage(e.target.value)}
                 placeholder="عالیه! اطلاعاتتون با موفقیت ثبت شد، خیلی زود باهاتون تماس می‌گیریم 🙏"
-                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none"
-                maxLength={300}
+                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-y"
+                maxLength={1000}
               />
+              <p className="text-[11px] text-muted">
+                نکته ضداسپم: در هر کدام از کادرهای بالا می‌توانید چند مدل متن بنویسید و بین آن‌ها یک خط <code className="px-1 rounded bg-surface border border-border">---</code> بگذارید تا هر بار یکی به‌صورت تصادفی ارسال شود.
+              </p>
             </div>
           </div>
         )}

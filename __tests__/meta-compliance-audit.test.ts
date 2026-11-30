@@ -12,6 +12,7 @@ import { handlePublicCommentReply } from "@/lib/queue/handlers/public-reply";
 import { processIncomingDirectMessage, processResumeFlowNode } from "@/lib/automation/direct-message-processor";
 import { BoxApiProvider } from "@/lib/providers/boxapi/boxapi-provider";
 import { checkPublicReplyQuota, checkCombinedHourlyDMQuota } from "@/lib/utils/rate-limiter";
+import { executeFlowGraph } from "@/lib/flow/flow-engine";
 import { providerManager } from "@/lib/providers/manager/provider-manager";
 import { prisma } from "@/lib/db/client";
 
@@ -254,5 +255,40 @@ describe("Meta & Instagram Compliance Deep Audit Guard", () => {
     delete process.env.ALLOW_UNOFFICIAL_FOLLOW_CHECK;
     const isFollowing = await provider.checkFollowStatus("ig_row_1", "user_1");
     expect(isFollowing).toBe(false);
+  });
+
+  it("never invokes providerManager.checkFollowStatus from executeFlowGraph for is_following nodes", async () => {
+    const checkFollowSpy = vi.spyOn(providerManager, "checkFollowStatus");
+    const results = await executeFlowGraph(
+      {
+        nodes: [
+          {
+            id: "trig",
+            type: "trigger",
+            title: "Trigger",
+            position: { x: 0, y: 0 },
+            data: { type: "trigger", config: { triggerType: "ALL", matchAnyWord: true, keywords: [] } },
+          },
+          {
+            id: "cond",
+            type: "condition",
+            title: "Follow Condition",
+            position: { x: 100, y: 0 },
+            data: { type: "condition", config: { ruleType: "is_following" } },
+          },
+        ],
+        edges: [{ id: "e1", sourceNodeId: "trig", targetNodeId: "cond" }],
+      } as any,
+      {
+        workspaceId: "ws_1",
+        instagramAccountId: "ig_page_1",
+        accountId: "ig_row_1",
+        userId: "user_1",
+        userMessage: "hello",
+      }
+    );
+
+    expect(checkFollowSpy).not.toHaveBeenCalled();
+    expect(results.some((r) => r.actionTaken === "EVALUATE_CONDITION_NO")).toBe(true);
   });
 });

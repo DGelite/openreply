@@ -887,8 +887,15 @@ export default function NodeInspector({
                 <option value="TEXT_CONTAINS">متن پیام حاوی عبارت باشد</option>
                 <option value="EMAIL_PROVIDED">ایمیل ثبت شده باشد</option>
                 <option value="PHONE_PROVIDED">شماره موبایل ثبت شده باشد</option>
-                <option value="is_following">فالوور پیج باشد (Is Following)</option>
+                <option value="is_following" disabled>
+                  فالوور پیج باشد — غیرفعال (مغایر قوانین متا)
+                </option>
               </select>
+              {config.ruleType === "is_following" && (
+                <p className="mt-1.5 text-[11px] text-amber-400">
+                  شرط فالو برای جلوگیری از مسدودی پیج و رعایت قوانین متا غیرفعال شده است.
+                </p>
+              )}
             </div>
 
             {(!config.ruleType || config.ruleType === "HAS_TAG") && (
