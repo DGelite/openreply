@@ -4,10 +4,14 @@ import {
   isCommentWithin7DayWindow,
   redactSensitiveFinancialData,
   classifyProviderError,
+  isOptOutRequest,
 } from "@/lib/meta/compliance";
 import { isAccountInCooldown, clearAccountCooldown } from "@/lib/meta/circuit-breaker";
 import { deliverPrivateReply } from "@/lib/queue/handlers/dm-delivery";
-import { processResumeFlowNode } from "@/lib/automation/direct-message-processor";
+import { handlePublicCommentReply } from "@/lib/queue/handlers/public-reply";
+import { processIncomingDirectMessage, processResumeFlowNode } from "@/lib/automation/direct-message-processor";
+import { BoxApiProvider } from "@/lib/providers/boxapi/boxapi-provider";
+import { checkPublicReplyQuota, checkCombinedHourlyDMQuota } from "@/lib/utils/rate-limiter";
 import { providerManager } from "@/lib/providers/manager/provider-manager";
 import { prisma } from "@/lib/db/client";
 
@@ -146,5 +150,109 @@ describe("Meta & Instagram Compliance Deep Audit Guard", () => {
     });
 
     expect(sendTextSpy).not.toHaveBeenCalled();
+  });
+
+  it("detects Persian and English opt-out requests cleanly without false positives", () => {
+    expect(isOptOutRequest("لغو")).toBe(true);
+    expect(isOptOutRequest("دیگه پیام نده لطفا")).toBe(true);
+    expect(isOptOutRequest("مزاحم نشوید")).toBe(true);
+    expect(isOptOutRequest("stop")).toBe(true);
+    expect(isOptOutRequest("Unsubscribe")).toBe(true);
+    // Must not false-positive on normal appointment or inquiry phrases
+    expect(isOptOutRequest("لغو نوبت فردا امکانش هست؟")).toBe(false);
+    expect(isOptOutRequest("سلام قیمت چنده")).toBe(false);
+  });
+
+  it("immediately halts automation and cancels drips when user requests opt-out", async () => {
+    vi.spyOn(prisma.instagramAccount, "findUnique").mockResolvedValue({
+      id: "ig_row_optout",
+      instagramId: "ig_page_optout",
+      workspaceId: "ws_optout",
+      accessToken: "BOXAPI_STANDALONE",
+      orchestrationMode: "BOXAPI_PRIMARY",
+      boxApiKey: "key_1",
+      workspace: { id: "ws_optout" },
+    } as any);
+    vi.spyOn(prisma.conversationState, "upsert").mockResolvedValue({
+      id: "cs_optout",
+      metadata: {},
+      step: "AWAITING_NAME",
+    } as any);
+    const dripCancelSpy = vi.spyOn(prisma.dripEnrollment, "updateMany").mockResolvedValue({ count: 1 } as any);
+    const convUpdateSpy = vi.spyOn(prisma.conversationState, "update").mockResolvedValue({} as any);
+    vi.spyOn(prisma.operatingSchedule, "findUnique").mockResolvedValue(null);
+    vi.spyOn(prisma.dmLog, "count").mockResolvedValue(0);
+    const sendTextSpy = vi.spyOn(providerManager, "sendTextMessage").mockResolvedValue({
+      success: true,
+      provider: "BOXAPI",
+      messageId: "dm_optout",
+      recipientId: "user_optout",
+      status: "SENT",
+      timestamp: new Date(),
+    });
+
+    await processIncomingDirectMessage({
+      instagramAccountId: "ig_page_optout",
+      userId: "user_optout",
+      messageText: "دیگه پیام نده",
+    });
+
+    expect(dripCancelSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "CANCELLED" }),
+      })
+    );
+    expect(convUpdateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          step: "COMPLETED",
+          isHumanHandover: true,
+          conversationStatus: "CLOSED",
+          metadata: expect.objectContaining({ optedOut: true }),
+        }),
+      })
+    );
+    expect(sendTextSpy).toHaveBeenCalledTimes(1);
+    expect(sendTextSpy).toHaveBeenCalledWith(
+      "ig_row_optout",
+      "user_optout",
+      expect.stringContaining("دیگه پیام خودکاری براتون ارسال نمی‌شه")
+    );
+  });
+
+  it("skips public comment reply when hourly public-reply cap is reached", async () => {
+    vi.spyOn(prisma.dmLog, "count").mockResolvedValue(60); // Default PUBLIC_REPLY_HOURLY_LIMIT is 60
+    const replyCommentSpy = vi.spyOn(providerManager, "replyComment");
+
+    const quota = await checkPublicReplyQuota("ig_row_1");
+    expect(quota.allowed).toBe(false);
+
+    await handlePublicCommentReply({
+      automation: {
+        id: "auto_pub",
+        workspaceId: "ws_1",
+        publicReplyEnabled: true,
+        publicReplyMessages: ["دایرکت شد 🙏"],
+        trackedLinks: [],
+        instagramAccount: { id: "ig_row_1", instagramId: "ig_page_1" },
+      } as any,
+      accessToken: "",
+      commentId: "cmt_pub_1",
+      commenterName: "user1",
+      existingLog: null,
+    });
+
+    expect(replyCommentSpy).not.toHaveBeenCalled();
+  });
+
+  it("blocks combined hourly DM traffic above 180 across mixed triggers and disables unofficial follow check by default", async () => {
+    vi.spyOn(prisma.dmLog, "count").mockResolvedValue(180);
+    const combined = await checkCombinedHourlyDMQuota("ig_page_1");
+    expect(combined.allowed).toBe(false);
+
+    const provider = new BoxApiProvider();
+    delete process.env.ALLOW_UNOFFICIAL_FOLLOW_CHECK;
+    const isFollowing = await provider.checkFollowStatus("ig_row_1", "user_1");
+    expect(isFollowing).toBe(false);
   });
 });

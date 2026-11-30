@@ -21,6 +21,75 @@ import { tripAccountCooldown } from "./circuit-breaker";
 export const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 export const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
+const EXACT_OPTOUT_TOKENS = new Set([
+  "لغو",
+  "انصراف",
+  "توقف",
+  "استاپ",
+  "بسه",
+  "stop",
+  "unsubscribe",
+  "optout",
+  "opt-out",
+  "opt out",
+  "cancel",
+]);
+
+const OPTOUT_PHRASES = [
+  "دیگه پیام نده",
+  "دیگر پیام نده",
+  "دیگه پیام ندید",
+  "دیگر پیام ندید",
+  "پیام نده",
+  "پیام ندید",
+  "دایرکت نده",
+  "دایرکت ندید",
+  "بهم پیام نده",
+  "بهم نفرست",
+  "نفرستید",
+  "نفرست",
+  "مزاحم نشو",
+  "مزاحم نشوید",
+  "بس کن",
+  "لغو اشتراک",
+  "لغو پیام",
+  "لغو عضویت",
+  "do not message",
+  "don't message",
+  "dont message",
+  "stop messaging",
+  "leave me alone",
+];
+
+/**
+ * Meta Developer Policies Sec 5.b: Immediately respect all user requests
+ * to discontinue, unsubscribe, or opt out of automated messaging.
+ */
+export function isOptOutRequest(text?: string | null): boolean {
+  if (!text || typeof text !== "string") return false;
+  const normalized = text
+    .replace(/\u064A/g, "\u06CC")
+    .replace(/\u0643/g, "\u06A9")
+    .replace(/[\u200c\u00a0]/g, " ")
+    .replace(/[.!؟?،,]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+
+  if (!normalized) return false;
+  if (EXACT_OPTOUT_TOKENS.has(normalized)) return true;
+
+  return OPTOUT_PHRASES.some((phrase) => normalized.includes(phrase));
+}
+
+export function isUserOptedOutFromMetadata(metadata: unknown): boolean {
+  return Boolean(
+    metadata &&
+      typeof metadata === "object" &&
+      (metadata as Record<string, unknown>).optedOut === true
+  );
+}
+
 /**
  * Checks if a timestamp is within Meta's 24-hour standard messaging window.
  */
@@ -69,7 +138,7 @@ export function isCommentWithin7DayWindow(
 export async function hasOpen24HourWindow(
   instagramAccountId: string,
   userId: string
-): Promise<{ open: boolean; isHumanHandover: boolean; lastInteractedAt: Date | null }> {
+): Promise<{ open: boolean; isHumanHandover: boolean; optedOut: boolean; lastInteractedAt: Date | null }> {
   const state = await prisma.conversationState.findUnique({
     where: {
       instagramAccountId_userId: { instagramAccountId, userId },
@@ -77,16 +146,18 @@ export async function hasOpen24HourWindow(
     select: {
       lastInteractedAt: true,
       isHumanHandover: true,
+      metadata: true,
     },
   });
 
   if (!state) {
-    return { open: false, isHumanHandover: false, lastInteractedAt: null };
+    return { open: false, isHumanHandover: false, optedOut: false, lastInteractedAt: null };
   }
 
   return {
     open: isWithin24HourWindow(state.lastInteractedAt),
     isHumanHandover: Boolean(state.isHumanHandover),
+    optedOut: isUserOptedOutFromMetadata(state.metadata),
     lastInteractedAt: state.lastInteractedAt ?? null,
   };
 }

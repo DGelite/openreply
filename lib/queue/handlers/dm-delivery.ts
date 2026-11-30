@@ -15,6 +15,7 @@ import { enrollUserInDrip } from "@/lib/drip/drip-engine";
 import { setHumanHandover } from "@/lib/automation/human-handover";
 import { generateSmartResponse } from "@/lib/ai/features/smart-responses";
 import { enqueueJob } from "@/lib/queue/mysql-queue";
+import { applySmartDelay } from "@/lib/meta/smart-delay";
 import { hasOpen24HourWindow, redactSensitiveFinancialData } from "@/lib/meta/compliance";
 
 function resolveInitialLeadPrompt(automation: AutomationWithAccountAndLinks): {
@@ -57,7 +58,8 @@ export async function deliverPrivateReply(params: {
     commentText,
   } = params;
 
-  // Apply danger zone backoff before sending
+  // Apply human-like smart delay & Meta danger-zone backoff before sending
+  await applySmartDelay(automation.workspaceId);
   await applyDangerZoneBackoff();
 
   const accountId = automation.instagramAccount.id;
@@ -70,10 +72,12 @@ export async function deliverPrivateReply(params: {
   const windowStatus = await hasOpen24HourWindow(
     automation.instagramAccount.instagramId,
     commenterId
-  ).catch(() => ({ open: false, isHumanHandover: false, lastInteractedAt: null }));
+  ).catch(() => ({ open: false, isHumanHandover: false, optedOut: false, lastInteractedAt: null }));
 
-  if (windowStatus.isHumanHandover) {
-    console.info(`[Compliance] Skipping comment DM delivery for ${commenterId}: Human handover active.`);
+  if (windowStatus.isHumanHandover || windowStatus.optedOut) {
+    console.info(
+      `[Compliance] Skipping comment DM delivery for ${commenterId}: ${windowStatus.optedOut ? "User opted out" : "Human handover active"}.`
+    );
     return;
   }
 

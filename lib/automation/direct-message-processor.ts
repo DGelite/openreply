@@ -15,7 +15,7 @@ import {
   applyDangerZoneBackoff,
 } from "@/lib/meta/client";
 import { isAccountInCooldown, tripAccountCooldown } from "@/lib/meta/circuit-breaker";
-import { reserveDMSlot } from "@/lib/utils/rate-limiter";
+import { reserveDMSlot, checkCombinedHourlyDMQuota } from "@/lib/utils/rate-limiter";
 import { enqueueJob } from "@/lib/queue/mysql-queue";
 import { providerManager } from "@/lib/providers/manager/provider-manager";
 import { registerGiveawayEntry } from "./giveaway-engine";
@@ -44,6 +44,8 @@ import {
   hasOpen24HourWindow,
   redactSensitiveFinancialData,
   classifyProviderError,
+  isOptOutRequest,
+  isUserOptedOutFromMetadata,
 } from "@/lib/meta/compliance";
 
 export interface IncomingDirectMessageEvent {
@@ -135,6 +137,11 @@ export async function processIncomingDirectMessage(
     if (rateLimit.shouldSkip) return;
     if (rateLimit.shouldRequeue) {
       await enqueueJob("process-dm", { ...event, requeueAttempt: effectiveAttempts + 1 }, rateLimit.requeueDelayMs);
+      return;
+    }
+    const combinedQuota = await checkCombinedHourlyDMQuota(instagramAccountId);
+    if (!combinedQuota.allowed) {
+      await enqueueJob("process-dm", { ...event, requeueAttempt: effectiveAttempts + 1 }, 30 * 60 * 1000);
       return;
     }
     try {
@@ -279,6 +286,59 @@ export async function processIncomingDirectMessage(
       lastInteractedAt: new Date(),
     },
   });
+
+  // ── 0.05 Meta Policy Sec 5.b: Immediate Opt-Out Compliance ──────────────
+  const prevMeta =
+    conversationState.metadata && typeof conversationState.metadata === "object"
+      ? (conversationState.metadata as Record<string, unknown>)
+      : {};
+  const wasOptedOut = isUserOptedOutFromMetadata(prevMeta);
+
+  if (isOptOutRequest(messageText)) {
+    await prisma.dripEnrollment
+      ?.updateMany?.({
+        where: {
+          instagramAccountId,
+          userId,
+          status: { in: ["ACTIVE", "PAUSED"] },
+        },
+        data: {
+          status: "CANCELLED",
+          lastError: "User requested opt-out.",
+        },
+      })
+      .catch(() => {});
+
+    await prisma.conversationState.update({
+      where: { id: conversationState.id },
+      data: {
+        step: "COMPLETED",
+        isHumanHandover: true,
+        handoverAt: new Date(),
+        conversationStatus: "CLOSED",
+        metadata: {
+          ...prevMeta,
+          optedOut: true,
+          optedOutAt: new Date().toISOString(),
+        },
+      },
+    });
+
+    if (!wasOptedOut) {
+      await sendDirectMessage(
+        accessToken,
+        instagramAccountId,
+        userId,
+        "باشه، احتراماً دیگه پیام خودکاری براتون ارسال نمی‌شه 🙏"
+      );
+    }
+    return;
+  }
+
+  if (wasOptedOut) {
+    console.info(`[Compliance] Skipping DM automation for ${userId}: user opted out.`);
+    return;
+  }
 
   // Re-activate any drip campaigns that were safely paused when the 24h window closed
   await resumeExpiredDripEnrollmentsForUser(instagramAccountId, userId).catch((err) => {

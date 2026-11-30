@@ -46,7 +46,15 @@ function waitForJobOrTimeout(ms: number): Promise<void> {
 //   which allows up to 2 calls per second for Conversations API. 
 //   500ms stagger = exactly 2 msgs/sec max.
 const BATCH_SIZE = Number(process.env.WORKER_BATCH_SIZE ?? 15);
-const JOB_STAGGER_MS = Number(process.env.WORKER_JOB_STAGGER_MS ?? 500);
+const JOB_STAGGER_MIN_MS = Number(process.env.WORKER_JOB_STAGGER_MIN_MS ?? 850);
+const JOB_STAGGER_MAX_MS = Number(process.env.WORKER_JOB_STAGGER_MAX_MS ?? 1950);
+
+function nextHumanStaggerMs(): number {
+  if (process.env.VITEST || process.env.NODE_ENV === "test") return 0;
+  const min = Math.max(0, JOB_STAGGER_MIN_MS);
+  const max = Math.max(min, JOB_STAGGER_MAX_MS);
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
 
 export function startInternalWorker() {
   if (globalForWorker.workerStarted) {
@@ -56,7 +64,7 @@ export function startInternalWorker() {
   globalForWorker.workerStarted = true;
 
   console.log(
-    `[Worker Loop] Starting high-performance concurrent worker (batch=${BATCH_SIZE}, stagger=${JOB_STAGGER_MS}ms)`
+    `[Worker Loop] Starting high-performance concurrent worker (batch=${BATCH_SIZE}, stagger=${JOB_STAGGER_MIN_MS}-${JOB_STAGGER_MAX_MS}ms)`
   );
 
   const startedAt = new Date().toISOString();
@@ -129,7 +137,7 @@ export function startInternalWorker() {
         idleCycles = 0;
 
         console.log(
-          `[Worker Loop] Processing batch of ${jobs.length} jobs (stagger: ${JOB_STAGGER_MS}ms)`
+          `[Worker Loop] Processing batch of ${jobs.length} jobs (stagger: ${JOB_STAGGER_MIN_MS}-${JOB_STAGGER_MAX_MS}ms)`
         );
 
         // Key-Partitioned Concurrency:
@@ -162,9 +170,10 @@ export function startInternalWorker() {
 
           const currentExecution = previousInConversation.then(async () => {
             if (orderForAccount > 0) {
-              await new Promise((resolve) =>
-                setTimeout(resolve, orderForAccount * JOB_STAGGER_MS)
-              );
+              const staggerMs = nextHumanStaggerMs();
+              if (staggerMs > 0) {
+                await new Promise((resolve) => setTimeout(resolve, staggerMs));
+              }
             }
             try {
               await dispatchJob(job.name, job.payload, job.attempts);

@@ -359,6 +359,61 @@ export async function getCurrentDMCount(
  * Reset the rate limiter for an account.
  * (Since logs are persistent, reset is a no-op here).
  */
+// Reset helper and combined/public-reply anti-spam quotas
+export const PUBLIC_REPLY_HOURLY_LIMIT = Number(process.env.OPENREPLY_HOURLY_PUBLIC_REPLY_LIMIT ?? 60);
+export const TOTAL_ACCOUNT_HOURLY_LIMIT = Number(process.env.OPENREPLY_HOURLY_TOTAL_DM_LIMIT ?? 180);
+
+/**
+ * Checks total hourly outbound DMs across ALL types (COMMENT_REPLY + DIRECT_MESSAGE)
+ * so an account cannot bypass safe hourly caps by mixing comment and DM triggers.
+ */
+export async function checkCombinedHourlyDMQuota(
+  instagramAccountId: string,
+  client: any = prisma
+): Promise<{ allowed: boolean; currentCount: number; limit: number }> {
+  if (!client?.dmLog?.count) {
+    return { allowed: true, currentCount: 0, limit: TOTAL_ACCOUNT_HOURLY_LIMIT };
+  }
+  const oneHourAgo = new Date(Date.now() - RATE_LIMIT_WINDOW * 1000);
+  const currentCount = await client.dmLog.count({
+    where: {
+      instagramAccountId,
+      status: "SENT",
+      dmSentAt: { gte: oneHourAgo },
+    },
+  });
+  return {
+    allowed: currentCount < TOTAL_ACCOUNT_HOURLY_LIMIT,
+    currentCount,
+    limit: TOTAL_ACCOUNT_HOURLY_LIMIT,
+  };
+}
+
+/**
+ * Enforces a conservative hourly cap on public comment replies, which Meta's
+ * anti-spam AI monitors aggressively for repetitive reply-under-post blasts.
+ */
+export async function checkPublicReplyQuota(
+  instagramAccountId: string,
+  client: any = prisma
+): Promise<{ allowed: boolean; currentCount: number; limit: number }> {
+  if (!client?.dmLog?.count) {
+    return { allowed: true, currentCount: 0, limit: PUBLIC_REPLY_HOURLY_LIMIT };
+  }
+  const oneHourAgo = new Date(Date.now() - RATE_LIMIT_WINDOW * 1000);
+  const currentCount = await client.dmLog.count({
+    where: {
+      instagramAccountId,
+      publicReplySentAt: { gte: oneHourAgo },
+    },
+  });
+  return {
+    allowed: currentCount < PUBLIC_REPLY_HOURLY_LIMIT,
+    currentCount,
+    limit: PUBLIC_REPLY_HOURLY_LIMIT,
+  };
+}
+
 export async function resetRateLimit(
   instagramAccountId: string
 ): Promise<void> {

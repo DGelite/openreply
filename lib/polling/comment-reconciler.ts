@@ -80,6 +80,7 @@ export async function reconcileComments(): Promise<void> {
           instagramId: true,
           username: true,
           accessToken: true,
+          orchestrationMode: true,
         },
       },
     },
@@ -123,6 +124,7 @@ async function sweepCampaign(
       instagramId: string;
       username: string;
       accessToken: string;
+      orchestrationMode?: string | null;
     };
   },
   sinceMs: number,
@@ -139,6 +141,15 @@ async function sweepCampaign(
     enqueued: 0,
     errors: [],
   };
+
+  // BoxAPI standalone accounts rely on webhooks/BoxAPI reconciliation and carry no Meta OAuth token
+  if (
+    account.orchestrationMode === "BOXAPI_PRIMARY" ||
+    !account.accessToken ||
+    account.accessToken === "BOXAPI_STANDALONE"
+  ) {
+    return stat;
+  }
 
   // Decrypt the account token once per sweep.
   let accessToken = tokenCache.get(account.id);

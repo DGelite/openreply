@@ -298,12 +298,20 @@ export class BoxApiProvider implements InstagramProvider {
     }
 
     try {
+      const payload: Record<string, unknown> = {
+        comment_id: commentId,
+        message: safeText,
+      };
+      if (options?.buttons && options.buttons.length > 0) {
+        payload.buttons = options.buttons;
+      }
+      if (options?.quick_replies && options.quick_replies.length > 0) {
+        payload.quick_replies = options.quick_replies;
+      }
+
       const response = await client.officialPost<{ message_id?: string }>(
         '/service/actions/private_reply',
-        {
-          comment_id: commentId,
-          message: safeText,
-        }
+        payload
       );
 
       return {
@@ -395,6 +403,12 @@ export class BoxApiProvider implements InstagramProvider {
     accountId: string,
     customerId: string
   ): Promise<boolean> {
+    if (process.env.ALLOW_UNOFFICIAL_FOLLOW_CHECK !== 'true') {
+      console.warn(
+        `[Compliance] checkFollowStatus blocked for ${accountId} (unofficial API disabled by default).`
+      );
+      return false;
+    }
     const client = await this.getClient(accountId);
 
     try {

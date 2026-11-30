@@ -6,7 +6,7 @@ import {
 import { isAccountInCooldown } from "@/lib/meta/circuit-breaker";
 import { safeDecryptToken } from "@/lib/meta/oauth";
 import { matchKeywords } from "@/lib/utils/keyword-matcher";
-import { reserveDMSlot } from "@/lib/utils/rate-limiter";
+import { reserveDMSlot, checkCombinedHourlyDMQuota } from "@/lib/utils/rate-limiter";
 import {
   releaseWorkspaceDMReservation,
   reserveWorkspaceDMSend,
@@ -248,6 +248,20 @@ export async function processComment(data: ProcessCommentJob, attemptsMade: numb
     let rateLimit;
     try {
       rateLimit = await reserveDMSlot(instagramAccountId, "COMMENT_REPLY", requeueAttempt);
+      if (rateLimit.allowed) {
+        const combinedQuota = await checkCombinedHourlyDMQuota(instagramAccountId);
+        if (!combinedQuota.allowed) {
+          rateLimit = {
+            ...rateLimit,
+            allowed: false,
+            currentCount: combinedQuota.currentCount,
+            remainingDMs: 0,
+            shouldRequeue: requeueAttempt < 3,
+            shouldSkip: requeueAttempt >= 3,
+            requeueDelayMs: 30 * 60 * 1000,
+          };
+        }
+      }
     } catch (error) {
       await releaseWorkspaceDMReservation(
         automation.workspaceId,

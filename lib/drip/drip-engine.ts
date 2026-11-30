@@ -27,6 +27,7 @@ import { reserveDMSlot } from "@/lib/utils/rate-limiter";
 import {
   redactSensitiveFinancialData,
   classifyProviderError,
+  isUserOptedOutFromMetadata,
 } from "@/lib/meta/compliance";
 
 export interface EnrollUserOptions {
@@ -278,20 +279,23 @@ export async function processDueDripEnrollments(limit = 25) {
       continue;
     }
 
-    if (convState?.isHumanHandover) {
+    if (convState?.isHumanHandover || isUserOptedOutFromMetadata(convState?.metadata)) {
+      const optedOut = isUserOptedOutFromMetadata(convState?.metadata);
       console.info(
-        `[Compliance] Skipping drip step for user ${enrollment.userId}: human handover active.`
+        `[Compliance] Skipping drip step for user ${enrollment.userId}: ${optedOut ? "user opted out" : "human handover active"}.`
       );
       await prisma.dripEnrollment.update({
         where: { id: enrollment.id },
         data: {
-          status: "PAUSED",
-          lastError: "Paused automatically during human agent handover.",
+          status: optedOut ? "CANCELLED" : "PAUSED",
+          lastError: optedOut
+            ? "User requested opt-out from automated messages."
+            : "Paused automatically during human agent handover.",
         },
       });
       results.push({
         enrollmentId: enrollment.id,
-        status: "PAUSED_HUMAN_HANDOVER",
+        status: optedOut ? "CANCELLED_OPT_OUT" : "PAUSED_HUMAN_HANDOVER",
       });
       continue;
     }

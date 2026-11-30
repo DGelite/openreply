@@ -16,8 +16,12 @@ export async function calculateSmartDelayMs(workspaceId?: string): Promise<numbe
 }
 
 export async function applySmartDelay(workspaceId?: string): Promise<void> {
+  if (process.env.VITEST || process.env.NODE_ENV === "test") {
+    return;
+  }
   const delayMs = await calculateSmartDelayMs(workspaceId);
-  if (delayMs > 0) {
-    await new Promise((resolve) => setTimeout(resolve, delayMs));
+  const boundedMs = Math.min(delayMs, 12_000); // Stay well under Meta's 30s responsiveness requirement
+  if (boundedMs > 0) {
+    await new Promise((resolve) => setTimeout(resolve, boundedMs));
   }
 }

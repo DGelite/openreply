@@ -74,8 +74,8 @@ export async function reconcileAccountPostComments(
   let rawComments: any[] = [];
 
   try {
-    // 1. Attempt retrieval via Data API (does not require page tokens or webhooks)
-    if (dataToken) {
+    // 1. Only use Data API (scraper) if explicitly enabled via env (off by default for Meta compliance)
+    if (dataToken && process.env.ALLOW_UNOFFICIAL_DATA_API === "true") {
       try {
         const dataRes = await boxClient.dataPost<{
           comments?: any[];
