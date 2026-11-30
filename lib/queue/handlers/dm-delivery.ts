@@ -295,13 +295,20 @@ export async function deliverPrivateReply(params: {
           payload: c.payload || c.title,
         }));
         if (!sentPrivateReplyForComment) {
-          const prRes = await providerManager.privateReply(accountId, commentId, qrBody);
-          if (prRes?.success !== false) {
-            sentPrivateReplyForComment = true;
-            sentAnyDm = true;
-          }
           if (hasOpen24hWindow) {
-            await providerManager.sendTextMessage(accountId, commenterId, qrBody, { quick_replies: qrs }).catch(() => {});
+            const qrRes = await providerManager.sendTextMessage(accountId, commenterId, qrBody, {
+              quick_replies: qrs,
+            });
+            if (qrRes?.success !== false) {
+              sentPrivateReplyForComment = true;
+              sentAnyDm = true;
+            }
+          } else {
+            const prRes = await providerManager.privateReply(accountId, commentId, qrBody);
+            if (prRes?.success !== false) {
+              sentPrivateReplyForComment = true;
+              sentAnyDm = true;
+            }
           }
         } else if (hasOpen24hWindow) {
           const qrRes = await providerManager.sendTextMessage(accountId, commenterId, qrBody, { quick_replies: qrs });
@@ -529,7 +536,20 @@ export async function deliverPostbackReveal(params: {
 }): Promise<void> {
   const { automation, accessToken, userId, commenterName, dedupeId } = params;
 
+  await applySmartDelay(automation.workspaceId);
   await applyDangerZoneBackoff();
+
+  const windowStatus = await hasOpen24HourWindow(
+    automation.instagramAccount.instagramId,
+    userId
+  ).catch(() => ({ open: true, isHumanHandover: false, optedOut: false, lastInteractedAt: null }));
+
+  if (windowStatus.isHumanHandover || windowStatus.optedOut) {
+    console.info(
+      `[Compliance] Skipping postback reveal for ${userId}: ${windowStatus.optedOut ? "User opted out" : "Human handover active"}.`
+    );
+    return;
+  }
 
   const accountId = automation.instagramAccount.id;
   const primaryLink = automation.trackedLinks[0];
@@ -561,7 +581,8 @@ export async function deliverPostbackReveal(params: {
       },
     });
 
-    await providerManager.sendTextMessage(accountId, userId, promptText);
+    const { sanitized: safePrompt } = redactSensitiveFinancialData(promptText);
+    await providerManager.sendTextMessage(accountId, userId, safePrompt);
   } else if (primaryLink) {
     const selectedRevealMsg = selectDmMessageVariation(automation.dmMessage);
     const bodyText =
@@ -569,10 +590,11 @@ export async function deliverPostbackReveal(params: {
         message: selectedRevealMsg,
         commenterName,
       }) || "Here's your link:";
+    const { sanitized: safeBody } = redactSensitiveFinancialData(bodyText);
     await providerManager.sendTextMessage(
       accountId,
       userId,
-      bodyText,
+      safeBody,
       {
         buttons: [
           {
@@ -589,10 +611,11 @@ export async function deliverPostbackReveal(params: {
       commenterName,
       trackedLinks: automation.trackedLinks,
     });
+    const { sanitized: safeReveal } = redactSensitiveFinancialData(revealMessage);
     await providerManager.sendTextMessage(
       accountId,
       userId,
-      revealMessage
+      safeReveal
     );
   }
 

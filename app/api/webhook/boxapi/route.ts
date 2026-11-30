@@ -82,8 +82,12 @@ export async function POST(request: NextRequest) {
     process.env.BOXAPI_WEBHOOK_SECRET ||
     '';
 
-  // Signature verification (only if secret is configured)
-  if (webhookSecret && signature) {
+  // Signature verification (enforced whenever secret is configured)
+  if (webhookSecret) {
+    if (!signature) {
+      console.warn("[BoxApiWebhook] Missing signature header while webhookSecret is configured.");
+      return NextResponse.json({ success: false, error: "Missing signature" }, { status: 401 });
+    }
     const verification = verifyBoxApiWebhookSignature(
       rawBody,
       signature,

@@ -363,6 +363,13 @@ export async function processPostback(data: ProcessPostbackJob, attemptsMade: nu
   const { instagramAccountId, userId, payload, requeueAttempt = 0 } = data;
   const effectiveAttempts = Math.max(attemptsMade, requeueAttempt);
 
+  const cooldown = isAccountInCooldown(instagramAccountId);
+  if (cooldown.inCooldown) {
+    const delay = Math.max(30_000, cooldown.remainingMs);
+    await enqueueJob("process-postback", { ...data, requeueAttempt: effectiveAttempts + 1 }, delay);
+    return;
+  }
+
   // ── 1. ManyChat Flow Button Postback Routing ─────────────────────────────
   if (payload.startsWith("flow_btn:") || payload.startsWith("fb:")) {
     const parts = payload.split(":");
@@ -434,6 +441,20 @@ export async function processPostback(data: ProcessPostbackJob, attemptsMade: nu
             "DIRECT_MESSAGE",
             effectiveAttempts
           );
+          if (rateLimit.allowed) {
+            const combinedQuota = await checkCombinedHourlyDMQuota(
+              automation.instagramAccount.instagramId
+            );
+            if (!combinedQuota.allowed) {
+              rateLimit = {
+                ...rateLimit,
+                allowed: false,
+                shouldRequeue: effectiveAttempts < 3,
+                shouldSkip: effectiveAttempts >= 3,
+                requeueDelayMs: 30 * 60 * 1000,
+              };
+            }
+          }
         } catch (error) {
           throw error;
         }
@@ -564,6 +585,20 @@ export async function processPostback(data: ProcessPostbackJob, attemptsMade: nu
   let rateLimit;
   try {
     rateLimit = await reserveDMSlot(automation.instagramAccount.instagramId, "DIRECT_MESSAGE", effectiveAttempts);
+    if (rateLimit.allowed) {
+      const combinedQuota = await checkCombinedHourlyDMQuota(
+        automation.instagramAccount.instagramId
+      );
+      if (!combinedQuota.allowed) {
+        rateLimit = {
+          ...rateLimit,
+          allowed: false,
+          shouldRequeue: effectiveAttempts < 3,
+          shouldSkip: effectiveAttempts >= 3,
+          requeueDelayMs: 30 * 60 * 1000,
+        };
+      }
+    }
   } catch (error) {
     throw error;
   }

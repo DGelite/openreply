@@ -7,7 +7,7 @@ import {
   isOptOutRequest,
 } from "@/lib/meta/compliance";
 import { isAccountInCooldown, clearAccountCooldown } from "@/lib/meta/circuit-breaker";
-import { deliverPrivateReply } from "@/lib/queue/handlers/dm-delivery";
+import { deliverPrivateReply, deliverPostbackReveal } from "@/lib/queue/handlers/dm-delivery";
 import { handlePublicCommentReply } from "@/lib/queue/handlers/public-reply";
 import { processIncomingDirectMessage, processResumeFlowNode } from "@/lib/automation/direct-message-processor";
 import { BoxApiProvider } from "@/lib/providers/boxapi/boxapi-provider";
@@ -392,5 +392,89 @@ describe("Meta & Instagram Compliance Deep Audit Guard", () => {
     );
     const sentMsg = sendTextSpy.mock.calls[0]?.[2] as string;
     expect(["اسم اول", "اسم دوم"]).toContain(sentMsg);
+  });
+
+  it("never double-sends quick_replies on comment flow when 24h window is open and skips opted-out users in deliverPostbackReveal", async () => {
+    vi.spyOn(prisma.conversationState, "findUnique").mockResolvedValue({
+      lastInteractedAt: new Date(Date.now() - 10 * 60 * 1000),
+      isHumanHandover: false,
+      metadata: {},
+    } as any);
+    vi.spyOn(prisma.conversationState, "upsert").mockResolvedValue({} as any);
+    vi.spyOn(prisma.leadTag, "findMany").mockResolvedValue([] as any);
+    vi.spyOn(prisma.dmLog, "update").mockResolvedValue({} as any);
+    const privateReplySpy = vi.spyOn(providerManager, "privateReply");
+    const sendTextSpy = vi.spyOn(providerManager, "sendTextMessage").mockResolvedValue({
+      success: true,
+      provider: "BOXAPI",
+      messageId: "qr_once",
+      recipientId: "user_qr_open",
+      status: "SENT",
+      timestamp: new Date(),
+    });
+
+    await deliverPrivateReply({
+      automation: {
+        id: "auto_qr_once",
+        workspaceId: "ws_1",
+        instagramAccountId: "ig_row_1",
+        instagramAccount: { id: "ig_row_1", instagramId: "ig_page_1" },
+        trackedLinks: [],
+        flowGraph: {
+          nodes: [
+            {
+              id: "trig",
+              type: "trigger",
+              position: { x: 0, y: 0 },
+              data: { type: "trigger", config: { triggerType: "ALL", matchAnyWord: true, keywords: [] } },
+            },
+            {
+              id: "qr1",
+              type: "quick_reply",
+              position: { x: 0, y: 100 },
+              data: {
+                type: "quick_reply",
+                config: {
+                  text: "کدومش رو می‌خوای؟",
+                  chips: [{ title: "گزینه ۱", payload: "OPT1" }],
+                },
+              },
+            },
+          ],
+          edges: [{ id: "e1", sourceNodeId: "trig", targetNodeId: "qr1" }],
+        },
+      } as any,
+      accessToken: "",
+      commentId: "cmt_qr_open",
+      commenterId: "user_qr_open",
+      commenterName: "tester",
+      commentText: "سلام",
+    });
+
+    expect(privateReplySpy).not.toHaveBeenCalled();
+    expect(sendTextSpy).toHaveBeenCalledTimes(1);
+
+    // deliverPostbackReveal must respect optedOut: true
+    sendTextSpy.mockClear();
+    vi.spyOn(prisma.conversationState, "findUnique").mockResolvedValue({
+      lastInteractedAt: new Date(),
+      isHumanHandover: false,
+      metadata: { optedOut: true },
+    } as any);
+    await deliverPostbackReveal({
+      automation: {
+        id: "auto_rev",
+        workspaceId: "ws_1",
+        instagramAccountId: "ig_row_1",
+        instagramAccount: { id: "ig_row_1", instagramId: "ig_page_1" },
+        dmMessage: "لینک",
+        trackedLinks: [],
+      } as any,
+      accessToken: "",
+      userId: "user_opted_out",
+      commenterName: "tester",
+      dedupeId: "reveal:user_opted_out",
+    });
+    expect(sendTextSpy).not.toHaveBeenCalled();
   });
 });
